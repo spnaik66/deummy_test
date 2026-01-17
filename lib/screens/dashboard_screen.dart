@@ -9,6 +9,7 @@ import '../widgets/task_list.dart';
 import '../widgets/sticky_note.dart';
 import '../widgets/countdown_timer.dart';
 import 'statistics_screen.dart';
+import 'settings_screen.dart';
 import '../services/statistics_service.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -32,7 +33,10 @@ class DashboardScreen extends StatelessWidget {
           IconButton(
             icon: Icon(Icons.settings),
             onPressed: () {
-              // TODO: Implement settings
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (ctx) => SettingsScreen()),
+              );
             },
           ),
         ],

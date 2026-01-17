@@ -1,16 +1,41 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 
 class CountdownService with ChangeNotifier {
   Timer? _timer;
   Duration _remainingTime = const Duration();
-  final DateTime _targetDate = DateTime(2025, 11, 01);
+  DateTime _targetDate = DateTime(2025, 11, 01);
+  String _storageKey = 'countdown_date';
 
   Duration get remainingTime => _remainingTime;
+  DateTime get targetDate => _targetDate;
 
   CountdownService() {
+    _loadDate();
     _updateRemainingTime();
     _startTimer();
+  }
+
+  Future<void> _loadDate() async {
+    var prefs = await SharedPreferences.getInstance();
+    var dateStr = prefs.getString(_storageKey);
+    if (dateStr != null && dateStr.isNotEmpty) {
+      try {
+        _targetDate = DateTime.parse(dateStr);
+      } catch (e) {
+        // ignore
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> setTargetDate(DateTime d) async {
+    _targetDate = d;
+    var prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, d.toIso8601String());
+    _updateRemainingTime();
+    notifyListeners();
   }
 
   void _startTimer() {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/task_service.dart';
+import '../services/statistics_service.dart';
 
 class TaskList extends StatelessWidget {
   final List<Task> tasks;
@@ -76,8 +77,16 @@ class TaskList extends StatelessWidget {
               leading: Checkbox(
                 value: task.isCompleted,
                 onChanged: (value) {
+                  var wasCompleted = task.isCompleted;
                   Provider.of<TaskService>(context, listen: false)
                       .toggleTaskCompletion(task.id);
+                  if (wasCompleted == false && value == true) {
+                    try {
+                      Provider.of<StatisticsService>(context, listen: false).recordTask();
+                    } catch (e) {
+                      // ignore
+                    }
+                  }
                 },
               ),
               title: Row(

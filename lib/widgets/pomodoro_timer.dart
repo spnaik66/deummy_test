@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/pomodoro_service.dart';
+import '../services/statistics_service.dart';
 
-class PomodoroTimer extends StatelessWidget {
+class PomodoroTimer extends StatefulWidget {
   const PomodoroTimer({super.key});
+
+  @override
+  State<PomodoroTimer> createState() => _PomodoroTimerState();
+}
+
+class _PomodoroTimerState extends State<PomodoroTimer> {
+  int _prevCount = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +38,18 @@ class PomodoroTimer extends StatelessWidget {
                 var prog = svc.progress;
                 var cnt = svc.completedCount;
                 var auto = svc.autoStart;
+
+                if (cnt > _prevCount) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    try {
+                      var stats = Provider.of<StatisticsService>(context, listen: false);
+                      stats.recordPomodoro(svc.workDuration);
+                    } catch (e) {
+                      // ignore
+                    }
+                  });
+                  _prevCount = cnt;
+                }
 
                 return Column(
                   children: [

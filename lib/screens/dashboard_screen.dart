@@ -8,6 +8,8 @@ import '../widgets/pomodoro_timer.dart';
 import '../widgets/task_list.dart';
 import '../widgets/sticky_note.dart';
 import '../widgets/countdown_timer.dart';
+import 'statistics_screen.dart';
+import '../services/statistics_service.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -19,7 +21,16 @@ class DashboardScreen extends StatelessWidget {
         title: const Text('Productivity Dashboard'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings),
+            icon: Icon(Icons.bar_chart),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (ctx) => StatisticsScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(Icons.settings),
             onPressed: () {
               // TODO: Implement settings
             },

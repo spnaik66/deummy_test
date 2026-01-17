@@ -7,6 +7,7 @@ import 'services/pomodoro_service.dart';
 import 'services/motivational_service.dart';
 import 'services/sticky_note_service.dart';
 import 'services/countdown_service.dart';
+import 'services/statistics_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => StatisticsService()),
         ChangeNotifierProvider(create: (_) => TaskService()),
         ChangeNotifierProvider(create: (_) => PomodoroService()),
         ChangeNotifierProvider(create: (_) => MotivationalService()),

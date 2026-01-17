@@ -17,12 +17,17 @@ class CountdownTimer extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Countdown to May 16, 2025',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Consumer<CountdownService>(
+                  builder: (ctx, svc, child) {
+                    var target = svc.targetDate;
+                    return Text(
+                      'Countdown to ${target.year}-${target.month}-${target.day}',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
                 Center(

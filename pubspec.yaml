@@ -42,6 +42,7 @@ dependencies:
   google_fonts: ^6.1.0
   dmg: ^0.1.3
   dio:
+  fl_chart: ^0.68.0
 
 dev_dependencies:
   flutter_test:

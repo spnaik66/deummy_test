@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/task_service.dart';
 import '../services/statistics_service.dart';
+import 'time_entry_dialog.dart';
 
 class TaskList extends StatelessWidget {
   final List<Task> tasks;
@@ -178,11 +179,58 @@ class TaskList extends StatelessWidget {
                         },
                       ),
                     ),
+                  if (task.totalTimeSpent > 0)
+                    Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.access_time, size: 12, color: Colors.grey),
+                          SizedBox(width: 4),
+                          Text(
+                            task.formattedTimeSpent,
+                            style: TextStyle(fontSize: 11, color: Colors.grey),
+                          ),
+                          if (task.isBillable && task.totalBillableAmount > 0) ...[
+                            SizedBox(width: 8),
+                            Text(
+                              '• \$${task.totalBillableAmount.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.green[700],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    icon: Icon(Icons.timer_outlined, size: 20),
+                    tooltip: 'Log time',
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (ctx) => TimeEntryDialog(
+                          taskTitle: task.title,
+                          onSave: (durationSeconds, notes, isBillable, hourlyRate) {
+                            final taskService = Provider.of<TaskService>(context, listen: false);
+                            taskService.addTimeLog(
+                              task.id,
+                              durationSeconds,
+                              notes: notes,
+                              isBillable: isBillable,
+                              hourlyRate: hourlyRate,
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
                   if (task.isImportant)
                     Icon(
                       Icons.star,
@@ -241,14 +289,18 @@ class TaskList extends StatelessWidget {
   }
 
   void _showTaskDetails(BuildContext context, Task task) {
-    var titleCtrl = TextEditingController(text: task.title);
-    var descCtrl = TextEditingController(text: task.description);
-    var catCtrl = TextEditingController(text: task.category == 'none' ? '' : task.category);
+    final titleCtrl = TextEditingController(text: task.title);
+    final descCtrl = TextEditingController(text: task.description);
+    final catCtrl = TextEditingController(text: task.category == 'none' ? '' : task.category);
+    final hourlyRateCtrl = TextEditingController(
+      text: task.hourlyRate?.toString() ?? '',
+    );
     var isImp = task.isImportant;
     var pri = task.priority;
     var due = task.dueDate;
-    var taskService = Provider.of<TaskService>(context, listen: false);
-    var subtaskController = TextEditingController();
+    var isBillable = task.isBillable;
+    final taskService = Provider.of<TaskService>(context, listen: false);
+    final subtaskController = TextEditingController();
 
     showDialog(
       context: context,
@@ -424,6 +476,118 @@ class TaskList extends StatelessWidget {
                     ),
                   ],
                 ),
+                SizedBox(height: 16),
+                Divider(),
+                Text('Time Tracking', style: TextStyle(fontWeight: FontWeight.bold)),
+                SizedBox(height: 8),
+                Consumer<TaskService>(
+                  builder: (ctx2, ts, _) {
+                    final currentTask = ts.tasks.firstWhere(
+                      (t) => t.id == task.id,
+                      orElse: () => task,
+                    );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Time Spent: ${currentTask.formattedTimeSpent}'),
+                            ElevatedButton.icon(
+                              icon: Icon(Icons.add, size: 16),
+                              label: Text('Log Time'),
+                              onPressed: () {
+                                showDialog(
+                                  context: ctx,
+                                  builder: (dialogCtx) => TimeEntryDialog(
+                                    taskTitle: currentTask.title,
+                                    onSave: (durationSeconds, notes, billable, rate) {
+                                      taskService.addTimeLog(
+                                        task.id,
+                                        durationSeconds,
+                                        notes: notes,
+                                        isBillable: billable || isBillable,
+                                        hourlyRate: rate ?? currentTask.hourlyRate,
+                                      );
+                                      setState(() {});
+                                    },
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 8),
+                        CheckboxListTile(
+                          title: Text('Billable hours'),
+                          value: isBillable,
+                          onChanged: (value) {
+                            setState(() {
+                              isBillable = value ?? false;
+                            });
+                          },
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        if (isBillable) ...[
+                          TextField(
+                            controller: hourlyRateCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Hourly Rate',
+                              prefixText: '\$',
+                              keyboardType: TextInputType.numberWithOptions(decimal: true),
+                            ),
+                          ),
+                        ],
+                        if (currentTask.isBillable && currentTask.totalBillableAmount > 0) ...[
+                          SizedBox(height: 8),
+                          Container(
+                            padding: EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.green[50],
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'Total Billable: \$${currentTask.totalBillableAmount.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                color: Colors.green[900],
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (currentTask.timeLogs.isNotEmpty) ...[
+                          SizedBox(height: 16),
+                          Text('Time Logs:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          ...currentTask.timeLogs.map((log) {
+                            final hours = log.durationSeconds ~/ 3600;
+                            final minutes = (log.durationSeconds % 3600) ~/ 60;
+                            return ListTile(
+                              dense: true,
+                              title: Text(
+                                '${hours}h ${minutes}m',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              subtitle: log.notes != null
+                                  ? Text(log.notes!, style: TextStyle(fontSize: 11))
+                                  : null,
+                              trailing: log.isBillable && log.billableAmount > 0
+                                  ? Text(
+                                      '\$${log.billableAmount.toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.green[700],
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    )
+                                  : null,
+                              contentPadding: EdgeInsets.zero,
+                            );
+                          }).toList(),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -435,19 +599,22 @@ class TaskList extends StatelessWidget {
             TextButton(
               onPressed: () {
                 if (titleCtrl.text.isNotEmpty) {
-                  var cat = catCtrl.text.isEmpty ? 'none' : catCtrl.text;
-                  var updatedTask = Task(
-                    id: task.id,
+                  final cat = catCtrl.text.isEmpty ? 'none' : catCtrl.text;
+                  final hourlyRate = hourlyRateCtrl.text.isNotEmpty
+                      ? double.tryParse(hourlyRateCtrl.text)
+                      : null;
+                  
+                  if (isBillable && hourlyRate != null) {
+                    taskService.setTaskBillable(task.id, isBillable, hourlyRate);
+                  }
+                  
+                  final updatedTask = task.copyWith(
                     title: titleCtrl.text,
                     description: descCtrl.text,
                     isImportant: isImp,
-                    isCompleted: task.isCompleted,
-                    createdAt: task.createdAt,
                     dueDate: due,
                     category: cat,
                     priority: pri,
-                    subtasks: task.subtasks,
-                    subtaskCompleted: task.subtaskCompleted,
                   );
                   taskService.updateTask(updatedTask);
                   Navigator.pop(context);

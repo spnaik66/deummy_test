@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import '../models/time_log.dart';
 
 class Task {
   final String id;
@@ -14,6 +15,12 @@ class Task {
   int priority;
   List<String> subtasks;
   List<bool> subtaskCompleted;
+  
+  // Time tracking fields
+  final int totalTimeSpent; // in seconds
+  final bool isBillable;
+  final double? hourlyRate;
+  final List<TimeLog> timeLogs;
 
   Task({
     required this.id,
@@ -27,52 +34,129 @@ class Task {
     this.priority = 0,
     this.subtasks = const [],
     this.subtaskCompleted = const [],
+    this.totalTimeSpent = 0,
+    this.isBillable = false,
+    this.hourlyRate,
+    this.timeLogs = const [],
   });
 
+  /// Get total billable amount for this task
+  double get totalBillableAmount {
+    if (!isBillable || hourlyRate == null) return 0.0;
+    return timeLogs
+        .where((log) => log.isBillable)
+        .fold(0.0, (sum, log) => sum + log.billableAmount);
+  }
+
+  /// Get formatted time spent string (e.g., "2h 30m")
+  String get formattedTimeSpent {
+    final hours = totalTimeSpent ~/ 3600;
+    final minutes = (totalTimeSpent % 3600) ~/ 60;
+    if (hours > 0 && minutes > 0) {
+      return '${hours}h ${minutes}m';
+    } else if (hours > 0) {
+      return '${hours}h';
+    } else if (minutes > 0) {
+      return '${minutes}m';
+    }
+    return '0m';
+  }
+
+  /// Create a copy with updated fields
+  Task copyWith({
+    String? id,
+    String? title,
+    String? description,
+    bool? isImportant,
+    bool? isCompleted,
+    DateTime? createdAt,
+    DateTime? dueDate,
+    String? category,
+    int? priority,
+    List<String>? subtasks,
+    List<bool>? subtaskCompleted,
+    int? totalTimeSpent,
+    bool? isBillable,
+    double? hourlyRate,
+    List<TimeLog>? timeLogs,
+  }) {
+    return Task(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      isImportant: isImportant ?? this.isImportant,
+      isCompleted: isCompleted ?? this.isCompleted,
+      createdAt: createdAt ?? this.createdAt,
+      dueDate: dueDate ?? this.dueDate,
+      category: category ?? this.category,
+      priority: priority ?? this.priority,
+      subtasks: subtasks ?? this.subtasks,
+      subtaskCompleted: subtaskCompleted ?? this.subtaskCompleted,
+      totalTimeSpent: totalTimeSpent ?? this.totalTimeSpent,
+      isBillable: isBillable ?? this.isBillable,
+      hourlyRate: hourlyRate ?? this.hourlyRate,
+      timeLogs: timeLogs ?? this.timeLogs,
+    );
+  }
+
   Map<String, dynamic> toJson() {
-    var x = {
+    final json = <String, dynamic>{
       'id': id,
       'title': title,
       'description': description,
       'isImportant': isImportant,
       'isCompleted': isCompleted,
       'createdAt': createdAt.toIso8601String(),
+      'category': category,
+      'priority': priority,
+      'subtasks': subtasks,
+      'subtaskCompleted': subtaskCompleted,
+      'totalTimeSpent': totalTimeSpent,
+      'isBillable': isBillable,
+      'timeLogs': timeLogs.map((log) => log.toJson()).toList(),
     };
+    
     if (dueDate != null) {
-      x['dueDate'] = dueDate!.toIso8601String();
+      json['dueDate'] = dueDate!.toIso8601String();
     }
-    x['category'] = category;
-    x['priority'] = priority;
-    x['subtasks'] = subtasks;
-    x['subtaskCompleted'] = subtaskCompleted;
-    return x;
+    if (hourlyRate != null) {
+      json['hourlyRate'] = hourlyRate;
+    }
+    
+    return json;
   }
 
   factory Task.fromJson(Map<String, dynamic> json) {
-    var t = Task(
-      id: json['id'],
-      title: json['title'],
-      description: json['description'],
-      isImportant: json['isImportant'],
-      isCompleted: json['isCompleted'],
-      createdAt: DateTime.parse(json['createdAt']),
+    final task = Task(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      description: json['description'] as String,
+      isImportant: json['isImportant'] as bool? ?? false,
+      isCompleted: json['isCompleted'] as bool? ?? false,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      dueDate: json['dueDate'] != null 
+          ? DateTime.parse(json['dueDate'] as String)
+          : null,
+      category: json['category'] as String? ?? 'none',
+      priority: json['priority'] as int? ?? 0,
+      subtasks: json['subtasks'] != null 
+          ? List<String>.from(json['subtasks'] as List)
+          : const [],
+      subtaskCompleted: json['subtaskCompleted'] != null
+          ? List<bool>.from(json['subtaskCompleted'] as List)
+          : const [],
+      totalTimeSpent: json['totalTimeSpent'] as int? ?? 0,
+      isBillable: json['isBillable'] as bool? ?? false,
+      hourlyRate: json['hourlyRate'] != null 
+          ? (json['hourlyRate'] as num).toDouble()
+          : null,
+      timeLogs: json['timeLogs'] != null
+          ? (json['timeLogs'] as List)
+              .map((log) => TimeLog.fromJson(log as Map<String, dynamic>))
+              .toList()
+          : const [],
     );
-    if (json['dueDate'] != null) {
-      t.dueDate = DateTime.parse(json['dueDate']);
-    }
-    if (json['category'] != null) {
-      t.category = json['category'];
-    }
-    if (json['priority'] != null) {
-      t.priority = json['priority'];
-    }
-    if (json['subtasks'] != null) {
-      t.subtasks = List<String>.from(json['subtasks']);
-    }
-    if (json['subtaskCompleted'] != null) {
-      t.subtaskCompleted = List<bool>.from(json['subtaskCompleted']);
-    }
-    return t;
+    return task;
   }
 }
 
@@ -169,25 +253,15 @@ class TaskService with ChangeNotifier {
   }
 
   Future<void> toggleTaskCompletion(String taskId) async {
-    var index = _tasks.indexWhere((task) => task.id == taskId);
-    if (index != -1) {
-      var oldTask = _tasks[index];
-      _tasks[index] = Task(
-        id: oldTask.id,
-        title: oldTask.title,
-        description: oldTask.description,
-        isImportant: oldTask.isImportant,
-        isCompleted: !oldTask.isCompleted,
-        createdAt: oldTask.createdAt,
-        dueDate: oldTask.dueDate,
-        category: oldTask.category,
-        priority: oldTask.priority,
-        subtasks: oldTask.subtasks,
-        subtaskCompleted: oldTask.subtaskCompleted,
-      );
-      await _saveTasks();
-      notifyListeners();
-    }
+    final index = _tasks.indexWhere((task) => task.id == taskId);
+    if (index == -1) return;
+
+    _tasks[index] = _tasks[index].copyWith(
+      isCompleted: !_tasks[index].isCompleted,
+    );
+    
+    await _saveTasks();
+    notifyListeners();
   }
 
   void setSearchQuery(String q) {
@@ -288,5 +362,93 @@ class TaskService with ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Add a manual time entry to a task
+  Future<void> addTimeLog(
+    String taskId,
+    int durationSeconds, {
+    String? notes,
+    bool isBillable = false,
+    double? hourlyRate,
+  }) async {
+    final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
+    if (taskIndex == -1) return;
+
+    final task = _tasks[taskIndex];
+    final timeLog = TimeLog(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      taskId: taskId,
+      startTime: DateTime.now().subtract(Duration(seconds: durationSeconds)),
+      endTime: DateTime.now(),
+      durationSeconds: durationSeconds,
+      notes: notes,
+      isBillable: isBillable || task.isBillable,
+      hourlyRate: hourlyRate ?? task.hourlyRate,
+    );
+
+    final updatedLogs = List<TimeLog>.from(task.timeLogs)..add(timeLog);
+    final newTotalTime = task.totalTimeSpent + durationSeconds;
+
+    _tasks[taskIndex] = task.copyWith(
+      timeLogs: updatedLogs,
+      totalTimeSpent: newTotalTime,
+    );
+
+    await _saveTasks();
+    notifyListeners();
+  }
+
+  /// Set billable status and hourly rate for a task
+  Future<void> setTaskBillable(
+    String taskId,
+    bool isBillable,
+    double? hourlyRate,
+  ) async {
+    final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
+    if (taskIndex == -1) return;
+
+    _tasks[taskIndex] = _tasks[taskIndex].copyWith(
+      isBillable: isBillable,
+      hourlyRate: hourlyRate,
+    );
+
+    await _saveTasks();
+    notifyListeners();
+  }
+
+  /// Get total billable amount across all billable tasks
+  double getTotalBillableAmount() {
+    return _tasks
+        .where((task) => task.isBillable)
+        .fold(0.0, (sum, task) => sum + task.totalBillableAmount);
+  }
+
+  /// Get total time spent across all tasks
+  int getTotalTimeSpent() {
+    return _tasks.fold(0, (sum, task) => sum + task.totalTimeSpent);
+  }
+
+  /// Remove a time log entry
+  Future<void> removeTimeLog(String taskId, String logId) async {
+    final taskIndex = _tasks.indexWhere((t) => t.id == taskId);
+    if (taskIndex == -1) return;
+
+    final task = _tasks[taskIndex];
+    final logToRemove = task.timeLogs.firstWhere(
+      (log) => log.id == logId,
+      orElse: () => throw StateError('Time log not found'),
+    );
+
+    final updatedLogs = task.timeLogs.where((log) => log.id != logId).toList();
+    final newTotalTime = task.totalTimeSpent - logToRemove.durationSeconds;
+
+    _tasks[taskIndex] = task.copyWith(
+      timeLogs: updatedLogs,
+      totalTimeSpent: newTotalTime < 0 ? 0 : newTotalTime,
+    );
+
+    await _saveTasks();
+    notifyListeners();
   }
 } 
